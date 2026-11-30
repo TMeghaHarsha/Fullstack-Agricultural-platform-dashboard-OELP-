@@ -2830,8 +2830,9 @@ Keep responses concise, practical, and focused on agriculture. Use their actual 
             # Try Groq API first (Free and Fast), then Hugging Face, then OpenAI
             if groq_api_key:
                 # Use Groq API (Free, Fast, No Credit Card Required)
-                # Try multiple models in case one is unavailable
-                groq_models = ["llama-3.1-8b-instant", "llama-3.2-3b-preview", "mixtral-8x7b-32768"]
+                # Prefer Groq's current production replacement for Llama 3.1 8B.
+                # The previous model IDs have all been retired by Groq.
+                groq_models = ["openai/gpt-oss-20b"]
                 
                 for model_name in groq_models:
                     try:
@@ -2869,9 +2870,21 @@ Keep responses concise, practical, and focused on agriculture. Use their actual 
                                 "response": ai_response,
                                 "remaining": (usage.max_count - usage.used_count) if usage else None
                             })
-                        elif response.status_code in [404, 410]:  # Model not found or gone, try next model
-                            continue  # Try next model
+                        elif response.status_code in [404, 410]:
+                            import logging
+                            logging.getLogger(__name__).warning(
+                                "Agribot Groq model %s is unavailable (HTTP %s)",
+                                model_name,
+                                response.status_code,
+                            )
+                            continue
                         else:
+                            import logging
+                            logging.getLogger(__name__).warning(
+                                "Agribot Groq request failed for model %s with HTTP %s",
+                                model_name,
+                                response.status_code,
+                            )
                             # For other errors, try to get error message but still try next model
                             try:
                                 error_data = response.json()
@@ -2885,7 +2898,13 @@ Keep responses concise, practical, and focused on agriculture. Use their actual 
                             except Exception:
                                 pass
                             continue  # Try next model
-                    except Exception:
+                    except Exception as e:
+                        import logging
+                        logging.getLogger(__name__).warning(
+                            "Agribot Groq request failed for model %s: %s",
+                            model_name,
+                            type(e).__name__,
+                        )
                         continue  # Try next model
             
             # Try Hugging Face if Groq not available
